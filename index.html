@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TJ圖書館 | 網路文章索引與收藏館</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Fonts (Noto Sans TC 與 Inter) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'],
+          },
+          colors: {
+            obsidian: {
+              950: '#0b0d12',
+              900: '#10131a',
+              850: '#161a23',
+              800: '#1c212d',
+              700: '#272e3f',
+            },
+            paper: {
+              50: '#faf9f5',
+              100: '#f3f1ea',
+              200: '#e6e2d6',
+              300: '#d5cfc0',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <script>
+    // 頁面渲染前優先讀取使用者主題偏好（預設深色模式），避免載入時閃爍
+    (function initThemeEarly() {
+      try {
+        const savedTheme = localStorage.getItem('tj_library_theme');
+        if (savedTheme === 'light') {
+          document.documentElement.classList.remove('dark');
+        } else {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+</head>
+<body class="bg-paper-50 dark:bg-obsidian-950 text-slate-800 dark:text-slate-200 font-sans antialiased min-h-screen flex flex-col transition-colors duration-300 selection:bg-indigo-500/20 dark:selection:bg-indigo-500/30 selection:text-indigo-900 dark:selection:text-indigo-200">
+
+  <!-- 右上角固定浮動圓形主題切換按鈕（明亮模式顯示太陽，深色模式顯示月亮） -->
+  <button
+    id="themeToggleBtn"
+    type="button"
+    aria-label="切換明亮或深色模式"
+    title="切換視覺風格（明亮 / 深色模式）"
+    class="fixed top-4 right-4 sm:top-6 sm:right-6 z-50 w-11 h-11 rounded-full flex items-center justify-center bg-white/90 dark:bg-obsidian-850/90 hover:bg-amber-50 dark:hover:bg-obsidian-800 text-amber-500 dark:text-indigo-300 border border-paper-300 dark:border-obsidian-700 shadow-lg shadow-slate-900/10 dark:shadow-black/40 backdrop-blur-md transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer"
+  >
+    <!-- 明亮模式顯示：太陽 SVG 圖示 -->
+    <svg id="sunIcon" class="w-5 h-5 block dark:hidden transition-transform duration-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="4.5" fill="currentColor" fill-opacity="0.2" />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 2.5v2.25m0 14.5v2.25M4.75 12H2.5m19 0h-2.25m-2.48-6.77l1.59-1.59M5.64 18.36l1.59-1.59m0-11.54L5.64 3.64m12.72 14.72l-1.59-1.59" />
+    </svg>
+    <!-- 深色模式顯示：月亮 SVG 圖示 -->
+    <svg id="moonIcon" class="w-5 h-5 hidden dark:block transition-transform duration-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" fill="currentColor" fill-opacity="0.2" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+    </svg>
+  </button>
+
+  <!-- 頂部微光裝飾背景 -->
+  <div class="fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-amber-200/30 via-paper-100/20 to-transparent dark:from-indigo-950/35 dark:via-slate-900/10 dark:to-transparent pointer-events-none -z-10 transition-colors duration-300"></div>
+
+  <!-- 頁首與搜尋索引區 -->
+  <header class="w-full max-w-4xl mx-auto px-4 sm:px-6 pt-16 sm:pt-12 pb-6">
+    <!-- 品牌標題區（右側預留空間避免與右上角切換鍵重疊） -->
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-7 pr-14 sm:pr-16">
+      <div>
+        <h1 class="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 dark:text-white transition-colors">
+          TJ圖書館
+        </h1>
+      </div>
+      <div class="flex flex-col sm:items-end gap-1">
+        <span id="themeStatusLabel" class="text-xs text-slate-500 dark:text-slate-500">
+          目前風格：深色模式
+        </span>
+      </div>
+    </div>
+
+    <!-- 搜尋格區塊 -->
+    <div class="bg-white/95 dark:bg-obsidian-900/90 backdrop-blur-md border border-paper-200 dark:border-obsidian-700/80 rounded-2xl p-4 sm:p-5 shadow-xl shadow-slate-900/5 dark:shadow-black/30 transition-colors duration-300">
+      <label for="searchInput" class="sr-only">搜尋文章名、作者、譯者或標籤</label>
+      <div class="relative flex items-center">
+        <!-- 放大鏡圖示 -->
+        <div class="absolute left-4 text-slate-400 pointer-events-none">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 103.5 10.5a7.5 7.5 0 0013.15 6.15z" />
+          </svg>
+        </div>
+
+        <input
+          id="searchInput"
+          type="text"
+          autocomplete="off"
+          placeholder="輸入關鍵字搜尋：文章名、作者名、譯者名、標籤、介紹..."
+          class="w-full bg-paper-50 dark:bg-obsidian-850 text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 border border-paper-300 dark:border-obsidian-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/25 rounded-xl pl-12 pr-24 py-3.5 text-sm sm:text-base transition-all outline-none"
+        />
+
+        <!-- 清除搜尋按鈕 -->
+        <button
+          id="clearSearchBtn"
+          type="button"
+          class="hidden absolute right-3 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-paper-200/80 dark:bg-obsidian-700/80 hover:bg-paper-300 dark:hover:bg-obsidian-700 rounded-lg transition-colors cursor-pointer"
+          aria-label="清除搜尋文字"
+        >
+          清除
+        </button>
+      </div>
+
+      <!-- 互動式分類標籤篩選列 -->
+      <div class="mt-4 pt-3.5 border-t border-paper-200 dark:border-obsidian-800 transition-colors">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+            </svg>
+            快速標籤篩選（點擊切換）
+          </span>
+          <button
+            id="resetAllFiltersBtn"
+            type="button"
+            class="hidden text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 dark:hover:text-indigo-300 transition-colors cursor-pointer"
+          >
+            重設全部條件
+          </button>
+        </div>
+
+        <!-- 標籤按鈕容器（由 JS 動態生成） -->
+        <div id="tagFilterContainer" class="flex flex-wrap gap-2"></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主要內容區：結果統計與條列式卡片清單 -->
+  <main class="w-full max-w-4xl mx-auto px-4 sm:px-6 pb-14 flex-1">
+    <!-- 結果統計與狀態列 -->
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4 px-1">
+      <div class="text-sm text-slate-600 dark:text-slate-400">
+        共顯示 <span id="resultCount" class="font-semibold text-slate-900 dark:text-white">0</span> 筆文章索引
+        <span id="activeFilterHint" class="text-xs text-indigo-600 dark:text-indigo-300 ml-1"></span>
+      </div>
+      <div class="text-xs text-slate-500">
+        點擊文章標題或「前往閱讀」可於新分頁開啟原文
+      </div>
+    </div>
+
+    <!-- 條列式卡片列表容器 -->
+    <div id="articleListContainer" class="space-y-3.5"></div>
+
+    <!-- 查無資料時的空狀態提示 -->
+    <div
+      id="emptyState"
+      class="hidden bg-white dark:bg-obsidian-900/70 border border-paper-200 dark:border-obsidian-800 rounded-2xl p-10 text-center transition-colors"
+    >
+      <div class="w-12 h-12 rounded-full bg-paper-100 dark:bg-obsidian-800 text-slate-500 dark:text-slate-400 flex items-center justify-center mx-auto mb-3">
+        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      </div>
+      <h2 class="text-base font-semibold text-slate-800 dark:text-slate-200 mb-1">找不到符合條件的文章</h2>
+      <p class="text-sm text-slate-500 dark:text-slate-400 mb-5">試試看更換關鍵字，或清除目前的標籤篩選條件。</p>
+      <button
+        id="emptyResetBtn"
+        type="button"
+        class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition-colors cursor-pointer"
+      >
+        顯示全部文章
+      </button>
+    </div>
+  </main>
+
+  <!-- 頁尾版權與索引聲明 -->
+  <footer class="border-t border-paper-200 dark:border-obsidian-800/90 bg-paper-100/70 dark:bg-obsidian-900/40 py-6 px-4 sm:px-6 transition-colors duration-300">
+    <div class="max-w-4xl mx-auto flex items-center justify-center text-xs text-slate-500 text-center">
+      <p>本網站僅整理網路文章索引與連結，文章版權歸原作者及原發布平台所有。</p>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 預設文章資料庫（對應試算表 D2:L79 全部 78 筆資料）
+    // =========================================================================
+    const defaultArticlesData = [
+      { uploader: "當卡", title: "跨過歲月這條長河", author: "LIUGOU", translator: "", tags: [], status: "已完結", intro: "", rating: "A", url: "https://www.asianfanfics.com/story/view/1632635#google_vignette" },
+      { uploader: "當卡", title: "對待植物請小心輕放", author: "Kuma", translator: "", tags: [], status: "未完待續", intro: "", rating: "S", url: "https://cxc.today/zh/@kumaisbear/work/38048" },
+      { uploader: "當卡", title: "墜落亞特蘭大", author: "重金屬太空猫", translator: "", tags: [], status: "已完結", intro: "", rating: "A", url: "https://privatter.me/page/68f0ceaf41964" },
+      { uploader: "當卡", title: "紋身", author: "zrddisreal", translator: "", tags: [], status: "已完結", intro: "短篇甜文 現實延伸", rating: "B", url: "https://www.asianfanfics.com/story/view/1628716/n-a" },
+      { uploader: "當卡", title: "亂春", author: "重金屬太空猫", translator: "", tags: [], status: "已完結", intro: "", rating: "A", url: "https://privatter.me/page/68f0c758b0b2e" },
+      { uploader: "當卡", title: "我在你家樓下等你", author: "Kuma", translator: "", tags: [], status: "未完待續", intro: "", rating: "A", url: "https://s.lofter.com/-s/6d4kCBNg" },
+      { uploader: "當卡", title: "我們絕對不可能破鏡重圓", author: "迷斯拉", translator: "", tags: [], status: "已完結", intro: "", rating: "A", url: "https://www.lofter.com/front/blog/collection/share?collectionId=30346147&incantation=hjD4FGL5VHOm" },
+      { uploader: "當卡", title: "夏盡微花", author: "卡卡博士", translator: "", tags: [], status: "", intro: "", rating: "", url: "https://cxc.today/zh/@sky_0502_92/work/36400" },
+      { uploader: "當卡", title: "我們還沒有說出口的心事", author: "shumi", translator: "", tags: [], status: "已完結", intro: "", rating: "A", url: "https://s.lofter.com/-s/ZtT9hjtT" },
+      { uploader: "當卡", title: "水到渠成.其一", author: "LIUGOU", translator: "", tags: [], status: "已完結", intro: "", rating: "A", url: "https://www.asianfanfics.com/story/view/1649007/n-a" },
+      { uploader: "當卡", title: "陣雨。", author: "Sangaji_Note", translator: "", tags: [], status: "已完結", intro: "", rating: "B", url: "https://www.asianfanfics.com/story/view/1672267" },
+      { uploader: "當卡", title: "請放開我身體！", author: "meil11", translator: "", tags: [], status: "已完結", intro: "", rating: "B", url: "https://www.asianfanfics.com/story/view/1698181/n-a" },
+      { uploader: "當卡", title: "春熱", author: "Psyche-syee", translator: "", tags: [], status: "已完結", intro: "", rating: "A", url: "https://www.asianfanfics.com/story/view/1702028/n-a" },
+      { uploader: "當卡", title: "一條狗的使命", author: "LIUGOU", translator: "", tags: [], status: "已完結", intro: "", rating: "A", url: "https://www.asianfanfics.com/story/view/1702408/n-a" },
+      { uploader: "當卡", title: "Valentine’s", author: "darcylin", translator: "", tags: [], status: "已完結", intro: "", rating: "B", url: "https://www.asianfanfics.com/story/view/1701944/2/valentine-s" },
+      { uploader: "當卡", title: "偏航", author: "meil11", translator: "", tags: [], status: "已完結", intro: "", rating: "A", url: "https://www.asianfanfics.com/story/view/1702230#google_vignette" },
+      { uploader: "當卡", title: "違背", author: "Zimu162", translator: "", tags: ["動物塑"], status: "已完結", intro: "", rating: "B", url: "https://www.asianfanfics.com/story/view/1702112/n-a" },
+      { uploader: "當卡", title: "學不會", author: "凱恩", translator: "", tags: [], status: "已完結", intro: "短篇 有隔壁團客串", rating: "B", url: "https://cxc.today/zh/@skycrack/work/60716/reader/385589" },
+      { uploader: "當卡", title: "最佳女主角", author: "我只是愛女人我有什麼錯", translator: "", tags: [], status: "已完結", intro: "", rating: "A", url: "https://weibo.com/ttarticle/x/m/show#/id=2309405266222723236158&_wb_client_=1" },
+      { uploader: "當卡", title: "合約情人", author: "winsiii", translator: "", tags: [], status: "已完結", intro: "ooc", rating: "A", url: "https://www.asianfanfics.com/story/view/1652498/n-a" },
+      { uploader: "當卡", title: "戀痛abo", author: "meil11", translator: "", tags: ["ABO"], status: "已完結", intro: "車", rating: "C", url: "https://www.asianfanfics.com/story/view/1637714/abo" },
+      { uploader: "當卡", title: "同類abo", author: "meil11", translator: "", tags: ["ABO"], status: "已完結", intro: "車", rating: "C", url: "https://www.asianfanfics.com/story/view/1617570" },
+      { uploader: "當卡", title: "弈愛", author: "Zimu162", translator: "", tags: [], status: "已完結", intro: "車 (ooc預警)", rating: "C", url: "https://www.asianfanfics.com/story/view/1617691/n-a" },
+      { uploader: "當卡", title: "不想要", author: "zrddisreal", translator: "", tags: [], status: "已完結", intro: "車", rating: "C", url: "https://www.asianfanfics.com/story/view/1560349/n-a" },
+      { uploader: "當卡", title: "三個朋友", author: "까진귤", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "S", url: "https://drive.google.com/file/d/1P9vDkvg-QeFm-t4KHwu0H7b7pU6QV6dP/view?usp=sharing" },
+      { uploader: "當卡", title: "花附症", author: "", translator: "", tags: [], status: "已完結", intro: "", rating: "S", url: "https://drive.google.com/file/d/1bZN-HBge-FvUThFxMLw-P69aDbRJaAU3/view?usp=drivesdk" },
+      { uploader: "當卡", title: "花樣年華", author: "키됴", translator: "Rn2themo", tags: [], status: "已完結", intro: "車", rating: "S", url: "https://www.asianfanfics.com/story/view/1526658/1/n-a" },
+      { uploader: "當卡", title: "分手", author: "치어", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "S", url: "https://drive.google.com/file/d/1hYITCEF5UO5H2pTW77pAYYGr2OiHfszd/view?usp=drivesdk" },
+      { uploader: "當卡", title: "組長，組長1", author: "오린", translator: "擔擔麵", tags: [], status: "已完結", intro: "車 續集依序排列", rating: "S", url: "https://drive.google.com/file/d/1OnUtKSZBZ3y_udWKL6NzZGix5vQq-Gf_/view?usp=drivesdk" },
+      { uploader: "當卡", title: "代理，代理2", author: "오린", translator: "擔擔麵", tags: [], status: "已完結", intro: "車", rating: "S", url: "https://drive.google.com/file/d/10U-iYxzdd-XOBHYxctGVrwiWwrlvz2ij/view?usp=drivesdk" },
+      { uploader: "當卡", title: "主任，主任3", author: "오린", translator: "擔擔麵", tags: [], status: "已完結", intro: "車 副cp線無翻譯", rating: "S", url: "https://drive.google.com/file/d/1Baq6SbnemSGKVjik01gTYTjpA1XadwoL/view?usp=drivesdk" },
+      { uploader: "當卡", title: "理事，理事4", author: "오린", translator: "擔擔麵", tags: [], status: "已完結", intro: "車", rating: "S", url: "https://drive.google.com/file/d/1IFXsGw4PcHFhUC6wYQ2Qdnzusw-taPvS/view?usp=drivesdk" },
+      { uploader: "當卡", title: "新娘，新娘5", author: "오린", translator: "擔擔麵", tags: [], status: "已完結", intro: "車", rating: "S", url: "https://drive.google.com/file/d/1izP_ncFdmTVJIQ6sx2Kg1DOM3l1mfBH9/view?usp=drivesdk" },
+      { uploader: "當卡", title: "SIZE MISS", author: "KID-O", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "S", url: "https://drive.google.com/file/d/1vOxh9WbkLxpfy9BBCspwgfkEt9ZAPoga/view?usp=drivesdk" },
+      { uploader: "當卡", title: "why are you so mean", author: "야호", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "S", url: "https://drive.google.com/file/d/1zaLqJO7serEOjjp-xvxyVj0LIoFmxODj/view?usp=drivesdk" },
+      { uploader: "當卡", title: "明天到來時1", author: "용", translator: "擔擔麵", tags: [], status: "已完結", intro: "續集依序排列", rating: "S", url: "https://drive.google.com/file/d/15yTO_cXOXxTEhwIA4ZtfRU1aNTiV4egH/view?usp=drivesdk" },
+      { uploader: "當卡", title: "等到明天2", author: "용", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "S", url: "https://drive.google.com/file/d/1cZuHavZH0PzbKaxdQgXCChNV7xtdSp-_/view?usp=drivesdk" },
+      { uploader: "當卡", title: "到了明天3", author: "용", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "S", url: "https://drive.google.com/file/d/1yBIYFlBnCmiKfHzq9jjdLv4RS2zYMnnS/view?usp=drivesdk" },
+      { uploader: "當卡", title: "討厭", author: "용", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "S", url: "https://drive.google.com/file/d/14zHBPdg3nBofh7FHHkSXXZGUtbkjp3VH/view?usp=drivesdk" },
+      { uploader: "當卡", title: "不公平合約", author: "용", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "A", url: "https://drive.google.com/file/d/1uaSzVbQsC86Ju-aNOSYc67TzZFvkpuJH/view?usp=drivesdk" },
+      { uploader: "當卡", title: "初戀智齒", author: "KID-O", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "A", url: "https://drive.google.com/file/d/1XLhUmOZDAk1Wht65ZMLztldKXm2vyLt0/view?usp=drivesdk" },
+      { uploader: "當卡", title: "不是文章", author: "치어", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "A", url: "https://drive.google.com/file/d/1bBIthtMYaP8s7dk93VP1DaO-0JrR3aep/view?usp=drivesdk" },
+      { uploader: "當卡", title: "all ready", author: "치어", translator: "擔擔麵", tags: [], status: "未完待續", intro: "", rating: "A", url: "https://drive.google.com/file/d/1404SwoUVbW1alCyYWzwmyFxBjVUL9qaH/view?usp=drivesdk" },
+      { uploader: "當卡", title: "溫和派死對頭", author: "crow", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "B", url: "https://drive.google.com/file/d/1vKBmH1ztxEXXOoNmyKEOhcFPtpL1aX65/view?usp=drivesdk" },
+      { uploader: "當卡", title: "分手代理人", author: "랑4", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "B", url: "https://drive.google.com/file/d/13AiR2fYhsvBJ6DSvA_1U4Hnm9oORWj3b/view?usp=drivesdk" },
+      { uploader: "當卡", title: "我給你香草", author: "미사", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "A", url: "https://drive.google.com/file/d/1nnNA1zc4OFM-Ry7TFVTrXM2X4-m3OZjJ/view?usp=drivesdk" },
+      { uploader: "當卡", title: "秘密花園", author: "크림", translator: "擔擔麵", tags: [], status: "未完待續", intro: "", rating: "S", url: "https://drive.google.com/file/d/1LKkfMGG2a4xq3-sQx9rzJFONPfpQeWf7/view?usp=drivesdk" },
+      { uploader: "當卡", title: "Psycho", author: "조에", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "B", url: "https://drive.google.com/file/d/1v6si6kw0W8IEUSirI1ead8_VtI80l6w0/view?usp=drivesdk" },
+      { uploader: "當卡", title: "去嗎？做嗎？", author: "R", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "A", url: "https://drive.google.com/file/d/1DZeaCcgBpU5Od9iZgGa5iKyQZBKZW-lE/view?usp=drivesdk" },
+      { uploader: "當卡", title: "Bicentennia", author: "응으아", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "A", url: "https://drive.google.com/file/d/1c_-3YmEW83WB8dT1IZKBphLoY4gWUxXS/view?usp=drivesdk" },
+      { uploader: "當卡", title: "Best friend", author: "뮤", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "B", url: "https://drive.google.com/file/d/1UPyY_JoJCpKg_2Iapn3pxt8yVeRWc29N/view?usp=drivesdk" },
+      { uploader: "當卡", title: "SKISSKISSKISS", author: "비에", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "A", url: "https://drive.google.com/file/d/1k-HclWu23U-_AW0AgfCOAAcMGEE2C_gP/view?usp=drivesdk" },
+      { uploader: "當卡", title: "花粉警告", author: "Ssorang", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "S", url: "https://drive.google.com/file/d/1AwcY9kXRZnI8HuiocQ0ePmMg8BG62qcg/view?usp=drivesdk" },
+      { uploader: "當卡", title: "那種關係", author: "우유", translator: "擔擔麵", tags: [], status: "已完結", intro: "車", rating: "B", url: "https://drive.google.com/file/d/1FmUGw3deS_wephRSKpaeiPChjBLaULzi/view?usp=drivesdk" },
+      { uploader: "當卡", title: "年齡反轉", author: "응으아", translator: "擔擔麵", tags: [], status: "已完結", intro: "車", rating: "B", url: "https://drive.google.com/file/d/1rY5x0Sf5B52aLnlWO3a0fMEdHsnjSNNp/view?usp=drivesdk" },
+      { uploader: "當卡", title: "我討厭你", author: "水上夏", translator: "", tags: [], status: "已完結", intro: "含隊友cp向 潔癖慎入", rating: "A", url: "https://cxc.today/zh/@allshuhua/work/62174" },
+      { uploader: "當卡", title: "甜奶私語", author: "0119號造夢師", translator: "", tags: [], status: "已完結", intro: "短篇 麵單戀", rating: "B", url: "https://docs.google.com/document/d/1G0HfEVap7HgEXE6rX_3Mvc0PSvIb4lZPyvg7EThW604/edit?usp=drive_link" },
+      { uploader: "當卡", title: "普通的一天", author: "수", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "A", url: "https://drive.google.com/file/d/1Hj0vMcASzI00SS9-R36a0FwR8uNeXizg/view?usp=drivesdk" },
+      { uploader: "當卡", title: "因為那個姐姐", author: "무견", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "A", url: "https://drive.google.com/file/d/16wG0xa3x1QCVTvWk5OldKGDwIiA8NDwc/view?usp=drivesdk" },
+      { uploader: "當卡", title: "人生總有那麼一天", author: "수", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "S", url: "https://drive.google.com/file/d/1C9l2_AHn-3-xwTsAV3nno_4hJNxoJQS9/view?usp=drivesdk" },
+      { uploader: "當卡", title: "即使不在，也請聯絡我", author: "쿠", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "A", url: "https://drive.google.com/file/d/1tA2gHo_68-4bVx6L8cTb3NXVOxf6ap3A/view?usp=drivesdk" },
+      { uploader: "當卡", title: "我有點好奇，所以想問一下……", author: "또밥", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "A", url: "https://drive.google.com/file/d/1gwLh4oCoDKemMrRbgUP9QLLdN1Ill6kq/view?usp=drivesdk" },
+      { uploader: "當卡", title: "所有這些孤獨的人們", author: "까진귤", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "B", url: "https://drive.google.com/file/d/1tpJ5BzEkRJOelVBxhTR_rBCGsCqBgeca/view?usp=drivesdk" },
+      { uploader: "當卡", title: "曺薇娟奇怪的一天", author: "쿠", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "B", url: "https://drive.google.com/file/d/1E5D_CihJNdxDOfMI3je7eTHwAnQD_qwR/view?usp=drivesdk" },
+      { uploader: "當卡", title: "真討厭", author: "도브", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "S", url: "https://drive.google.com/file/d/1buMtWKByTxQnyDLUODF0aEH_-MIrf1DM/view?usp=drivesdk" },
+      { uploader: "當卡", title: "fall in love", author: "크림", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "A", url: "https://drive.google.com/file/d/1eA8-betVvMXD4SjmuhNDgsI5BAyWG2lb/view?usp=drivesdk" },
+      { uploader: "當卡", title: "marry my lover", author: "릴로", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "B", url: "https://drive.google.com/file/d/1UF4zUk8bVh-9u5rhu46uxcRECOfX6WPv/view?usp=drivesdk" },
+      { uploader: "當卡", title: "不完美的完美", author: "쿠", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "A", url: "https://drive.google.com/file/d/12vSbpkeHZDQqdh8irCsz_knTk94C_Nzj/view?usp=drivesdk" },
+      { uploader: "當卡", title: "我們為您送上死亡", author: "달이", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "A", url: "https://drive.google.com/file/d/1KjXxWZ2JA7BW3jyJnmfYFFelVf4HysQx/view?usp=drivesdk" },
+      { uploader: "當卡", title: "普通的結局", author: "윤몽삼", translator: "擔擔麵", tags: [], status: "已完結", intro: "", rating: "A", url: "https://drive.google.com/file/d/1ABpVEaMWur_6JMe3_EOPy8LoOIEL_aZ4/view?usp=drivesdk" },
+      { uploader: "當卡", title: "失眠症", author: "칠월", translator: "擔擔麵", tags: [], status: "已完結", intro: "OE", rating: "B", url: "https://drive.google.com/file/d/1PQT-kAaYdOAh363qTaWHzsoI7BR5a1tq/view?usp=drivesdk" },
+      { uploader: "當卡", title: "贊助者", author: "오마것", translator: "擔擔麵", tags: [], status: "未完待續", intro: "", rating: "B", url: "https://drive.google.com/file/d/1zpN7kzbfcAAAg-VOozZJbDPWWD7wLaxM/view?usp=drivesdk" },
+      { uploader: "當卡", title: "演唱會事後", author: "coffeeeeeisme", translator: "", tags: [], status: "已完結", intro: "短篇 現實", rating: "B", url: "https://cxc.today/@coffeeeeeisme/work/53835/reader/341865" },
+      { uploader: "當卡", title: "聖誕節小短篇", author: "coffeeeeeisme", translator: "", tags: [], status: "已完結", intro: "短篇 現實 超甜", rating: "B", url: "https://cxc.today/@coffeeeeeisme/work/53836/reader/341867" },
+      { uploader: "當卡", title: "25年愚人節篇", author: "coffeeeeeisme", translator: "", tags: [], status: "已完結", intro: "短篇 現實", rating: "B", url: "https://cxc.today/@coffeeeeeisme/work/53837/reader/341873" },
+      { uploader: "當卡", title: "無名", author: "coffeeeeeisme", translator: "", tags: [], status: "未完待續", intro: "時空穿插 有提到穗珍", rating: "B", url: "https://cxc.today/@coffeeeeeisme/work/54176" },
+      { uploader: "當卡", title: "鏡頭語言", author: "烤魚Morble", translator: "", tags: [], status: "已完結", intro: "", rating: "A", url: "https://weibo.com/7485201342/5069336416354355" },
+      { uploader: "當卡", title: "只願百合香", author: "", translator: "", tags: [], status: "", intro: "", rating: "", url: "https://cxc.today/en/@skycrack/work/65179/reader/422885" }
+    ];
+
+    // 目前實際顯示在畫面上的文章清單（預設先載入內建 78 筆資料）
+    let articlesData = [...defaultArticlesData];
+
+    // Google 試算表設定（與你的試算表 ID 及工作表 gid 對應）
+    const GOOGLE_SHEET_ID = "1-m5O5u0DG18waX8o7m3zL4ZVWOSPyfd0okYQRiXpTAo";
+    const GOOGLE_SHEET_GID = "0";
+
+    // =========================================================================
+    // 主題切換邏輯（明亮模式 Light Mode / 深色模式 Dark Mode）
+    // =========================================================================
+    const themeToggleBtn = document.getElementById("themeToggleBtn");
+    const themeStatusLabel = document.getElementById("themeStatusLabel");
+
+    function updateThemeStatusLabel() {
+      const isDark = document.documentElement.classList.contains("dark");
+      if (themeStatusLabel) {
+        themeStatusLabel.textContent = isDark ? "目前風格：深色模式" : "目前風格：明亮模式";
+      }
+    }
+
+    updateThemeStatusLabel();
+
+    if (themeToggleBtn) {
+      themeToggleBtn.addEventListener("click", () => {
+        const htmlEl = document.documentElement;
+        const willBeDark = !htmlEl.classList.contains("dark");
+        htmlEl.classList.toggle("dark", willBeDark);
+        try {
+          localStorage.setItem("tj_library_theme", willBeDark ? "dark" : "light");
+        } catch (e) {}
+        updateThemeStatusLabel();
+      });
+    }
+
+    // =========================================================================
+    // 搜尋與篩選狀態變數、DOM 參考及工具函式
+    // =========================================================================
+    let searchQuery = "";
+    let selectedTag = "全部";
+    let selectedAuthor = "";
+    let selectedTranslator = "";
+
+    const searchInput = document.getElementById("searchInput");
+    const clearSearchBtn = document.getElementById("clearSearchBtn");
+    const resetAllFiltersBtn = document.getElementById("resetAllFiltersBtn");
+    const emptyResetBtn = document.getElementById("emptyResetBtn");
+    const tagFilterContainer = document.getElementById("tagFilterContainer");
+    const resultCountEl = document.getElementById("resultCount");
+    const activeFilterHintEl = document.getElementById("activeFilterHint");
+    const articleListContainer = document.getElementById("articleListContainer");
+    const emptyStateEl = document.getElementById("emptyState");
+
+    function escapeHTML(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function extractDomain(url) {
+      try {
+        const hostname = new URL(url).hostname;
+        return hostname.replace(/^www\./, "");
+      } catch (e) {
+        return "外部連結";
+      }
+    }
+
+    function getRatingBadgeClass(rating) {
+      switch (rating) {
+        case "S":
+          return "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35 hover:bg-amber-500/25";
+        case "A":
+          return "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35 hover:bg-rose-500/25";
+        case "B":
+          return "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35 hover:bg-sky-500/25";
+        case "C":
+          return "bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/35 hover:bg-slate-500/25";
+        default:
+          return "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25";
+      }
+    }
+
+    /**
+     * 取得單篇文章的所有可篩選標籤清單（包含分類標籤、狀態、評級、有譯者）
+     */
+    function getArticleFilterLabels(article) {
+      const labels = [];
+      if (Array.isArray(article.tags)) {
+        article.tags.forEach(t => {
+          const clean = (t || "").trim();
+          if (clean) labels.push(clean);
+        });
+      }
+      if (article.status && article.status.trim()) {
+        labels.push(article.status.trim());
+      }
+      if (article.rating && article.rating.trim()) {
+        labels.push(`評級${article.rating.trim().toUpperCase()}`);
+      }
+      return labels;
+    }
+
+    /**
+     * 渲染快速標籤篩選列（固定評級順序 S / A / B / C 排最前，其餘依出現順序）
+     */
+    function renderTagFilters() {
+      const fixedRatingOrder = ["S", "A", "B", "C"];
+      const seenRatings = new Set();
+      const extraRatings = [];
+      const statusSet = new Set();
+      const categoryTagSet = new Set();
+
+      articlesData.forEach(article => {
+        const r = (article.rating || "").trim().toUpperCase();
+        if (r) {
+          seenRatings.add(r);
+          if (!fixedRatingOrder.includes(r) && !extraRatings.includes(r)) {
+            extraRatings.push(r);
+          }
+        }
+        const s = (article.status || "").trim();
+        if (s) statusSet.add(s);
+
+        if (Array.isArray(article.tags)) {
+          article.tags.forEach(t => {
+            const clean = (t || "").trim();
+            if (clean) categoryTagSet.add(clean);
+          });
+        }
+      });
+
+      const orderedLabels = ["全部"];
+
+      fixedRatingOrder.forEach(r => {
+        if (seenRatings.has(r)) {
+          orderedLabels.push(`評級${r}`);
+        }
+      });
+      extraRatings.forEach(r => orderedLabels.push(`評級${r}`));
+      statusSet.forEach(s => orderedLabels.push(s));
+      categoryTagSet.forEach(tag => orderedLabels.push(tag));
+
+      tagFilterContainer.innerHTML = "";
+
+      orderedLabels.forEach(label => {
+        const isActive = selectedTag === label;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = label;
+        btn.className = isActive
+          ? "px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white shadow-sm shadow-indigo-600/25 transition-all cursor-pointer"
+          : "px-3 py-1.5 rounded-xl text-xs font-medium bg-paper-100 dark:bg-obsidian-800 text-slate-700 dark:text-slate-300 hover:bg-paper-200 dark:hover:bg-obsidian-700 border border-paper-300/80 dark:border-obsidian-700 transition-all cursor-pointer";
+
+        btn.addEventListener("click", () => {
+          selectedTag = selectedTag === label && label !== "全部" ? "全部" : label;
+          renderTagFilters();
+          renderArticles();
+        });
+
+        tagFilterContainer.appendChild(btn);
+      });
+    }
+
+    /**
+     * 依據搜尋關鍵字、標籤、作者與譯者條件過濾並渲染文章卡片列表
+     */
+    function renderArticles() {
+      const keyword = searchQuery.trim().toLowerCase();
+
+      const filteredArticles = articlesData.filter(article => {
+        if (selectedTag !== "全部") {
+          const labels = getArticleFilterLabels(article);
+          if (!labels.includes(selectedTag)) return false;
+        }
+
+        if (selectedAuthor) {
+          const articleAuthor = (article.author || "").trim();
+          if (articleAuthor !== selectedAuthor) return false;
+        }
+
+        if (selectedTranslator) {
+          const articleTranslator = (article.translator || "").trim();
+          if (articleTranslator !== selectedTranslator) return false;
+        }
+
+        if (!keyword) return true;
+
+        const searchableText = [
+          article.title,
+          article.author,
+          article.translator,
+          article.uploader,
+          article.status,
+          article.rating,
+          article.intro,
+          article.url,
+          Array.isArray(article.tags) ? article.tags.join(" ") : ""
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+
+        return searchableText.includes(keyword);
+      });
+
+      const hasActiveFilter = keyword !== "" || selectedTag !== "全部" || selectedAuthor !== "" || selectedTranslator !== "";
+      if (hasActiveFilter) {
+        resetAllFiltersBtn.classList.remove("hidden");
+        const hints = [];
+        if (selectedTag !== "全部") hints.push(`標籤：${selectedTag}`);
+        if (selectedAuthor !== "") hints.push(`作者：${selectedAuthor}`);
+        if (selectedTranslator !== "") hints.push(`譯者：${selectedTranslator}`);
+        if (keyword !== "") hints.push(`關鍵字：「${searchQuery.trim()}」`);
+        activeFilterHintEl.textContent = `（篩選條件 — ${hints.join("、")}）`;
+      } else {
+        resetAllFiltersBtn.classList.add("hidden");
+        activeFilterHintEl.textContent = "";
+      }
+
+      resultCountEl.textContent = filteredArticles.length;
+      articleListContainer.innerHTML = "";
+
+      if (filteredArticles.length === 0) {
+        emptyStateEl.classList.remove("hidden");
+        return;
+      }
+      emptyStateEl.classList.add("hidden");
+
+      filteredArticles.forEach(article => {
+        const card = document.createElement("article");
+        card.className = "group bg-white/95 dark:bg-obsidian-900/90 hover:bg-white dark:hover:bg-obsidian-850 border border-paper-200 dark:border-obsidian-800 hover:border-indigo-400/60 dark:hover:border-indigo-500/40 rounded-2xl p-4 sm:p-5 shadow-sm hover:shadow-md transition-all duration-200";
+
+        const domain = extractDomain(article.url);
+        const rawAuthor = (article.author || "").trim();
+        const rawTranslator = (article.translator || "").trim();
+        const safeTitle = escapeHTML(article.title || "未命名文章");
+        const safeAuthor = escapeHTML(rawAuthor || "佚名");
+        const safeTranslator = escapeHTML(rawTranslator);
+        const safeUploader = escapeHTML(article.uploader || "");
+        const safeIntro = escapeHTML(article.intro || "");
+        const safeStatus = escapeHTML(article.status || "");
+        const safeRating = escapeHTML((article.rating || "").toUpperCase());
+        const safeUrl = escapeHTML(article.url || "#");
+        const categoryTags = Array.isArray(article.tags) ? article.tags.filter(t => t && t.trim()) : [];
+        const isAuthorFiltered = rawAuthor !== "" && selectedAuthor === rawAuthor;
+        const isTranslatorFiltered = rawTranslator !== "" && selectedTranslator === rawTranslator;
+
+        const pillItems = [];
+        if (safeRating) {
+          pillItems.push(`<button type="button" data-filter-tag="評級${safeRating}" class="tag-pill px-2.5 py-0.5 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${getRatingBadgeClass(safeRating)}">評級 ${safeRating}</button>`);
+        }
+        if (safeStatus) {
+          pillItems.push(`<button type="button" data-filter-tag="${safeStatus}" class="tag-pill px-2.5 py-0.5 rounded-lg text-xs font-medium bg-paper-100 dark:bg-obsidian-800 text-slate-600 dark:text-slate-300 border border-paper-300 dark:border-obsidian-700 hover:border-indigo-400 transition-all cursor-pointer">${safeStatus}</button>`);
+        }
+        categoryTags.forEach(tag => {
+          const safeTag = escapeHTML(tag);
+          pillItems.push(`<button type="button" data-filter-tag="${safeTag}" class="tag-pill px-2.5 py-0.5 rounded-lg text-xs font-medium bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border border-indigo-500/25 hover:bg-indigo-500/20 transition-all cursor-pointer"># ${safeTag}</button>`);
+        });
+
+        card.innerHTML = `
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2 mb-2">
+                <a
+                  href="${safeUrl}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-base sm:text-lg font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors break-words"
+                >
+                  ${safeTitle}
+                </a>
+                <span class="text-[11px] px-2 py-0.5 rounded-md bg-paper-100 dark:bg-obsidian-800 text-slate-500 dark:text-slate-400 border border-paper-200 dark:border-obsidian-700">
+                  ${escapeHTML(domain)}
+                </span>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                <span class="inline-flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
+                  </svg>
+                  <span>作者：</span>
+                  ${rawAuthor ? `
+                  <button
+                    type="button"
+                    data-filter-author="${safeAuthor}"
+                    title="${isAuthorFiltered ? "點擊取消篩選此作者" : `點擊篩選「${safeAuthor}」的所有作品`}"
+                    class="author-pill inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-medium transition-all cursor-pointer ${
+                      isAuthorFiltered
+                        ? "bg-indigo-600 text-white shadow-sm"
+                        : "bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20 border border-indigo-500/25"
+                    }"
+                  >
+                    <span>${safeAuthor}</span>
+                  </button>
+                  ` : `<span class="text-slate-500">佚名</span>`}
+                </span>
+
+                ${safeTranslator ? `
+                <span class="inline-flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 21l5.25-11.25L21 21m-9-3h7.5M3 5.621a48.474 48.474 0 016-.371m0 0c1.12 0 2.233.038 3.334.114M9 5.25V3m3.334 2.364C11.176 10.658 7.69 15.08 3 17.502m9.334-12.138c.896.061 1.785.147 2.666.257m-4.589 8.495a18.023 18.023 0 01-3.827-5.802" />
+                  </svg>
+                  <span>譯者：</span>
+                  <button
+                    type="button"
+                    data-filter-translator="${safeTranslator}"
+                    title="${isTranslatorFiltered ? "點擊取消篩選此譯者" : `點擊篩選「${safeTranslator}」翻譯的所有作品`}"
+                    class="translator-pill inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-medium transition-all cursor-pointer ${
+                      isTranslatorFiltered
+                        ? "bg-emerald-600 text-white shadow-sm"
+                        : "bg-emerald-500/12 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-500/20 border border-emerald-500/30"
+                    }"
+                  >
+                    <span>${safeTranslator}</span>
+                  </button>
+                </span>
+                ` : ""}
+
+                ${safeUploader ? `
+                <span class="text-xs text-slate-400 dark:text-slate-500">
+                  上架者：${safeUploader}
+                </span>
+                ` : ""}
+              </div>
+
+              ${safeIntro ? `
+              <p class="mt-2.5 text-xs sm:text-sm text-slate-600 dark:text-slate-300 bg-paper-50 dark:bg-obsidian-850/90 border border-paper-200/80 dark:border-obsidian-800 rounded-xl px-3 py-2">
+                ${safeIntro}
+              </p>
+              ` : ""}
+
+              ${pillItems.length > 0 ? `
+              <div class="mt-3 flex flex-wrap items-center gap-1.5">
+                ${pillItems.join("")}
+              </div>
+              ` : ""}
+            </div>
+
+            <div class="shrink-0 flex sm:flex-col items-center sm:items-end justify-end pt-1 sm:pt-0">
+              <a
+                href="${safeUrl}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-600/20 transition-all"
+              >
+                <span>前往閱讀</span>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                </svg>
+              </a>
+            </div>
+          </div>
+        `;
+
+        card.querySelectorAll(".tag-pill").forEach(pillBtn => {
+          pillBtn.addEventListener("click", () => {
+            const targetTag = pillBtn.getAttribute("data-filter-tag");
+            if (targetTag) {
+              selectedTag = selectedTag === targetTag ? "全部" : targetTag;
+              renderTagFilters();
+              renderArticles();
+            }
+          });
+        });
+
+        card.querySelectorAll(".author-pill").forEach(authorBtn => {
+          authorBtn.addEventListener("click", () => {
+            const targetAuthor = authorBtn.getAttribute("data-filter-author");
+            if (targetAuthor) {
+              selectedAuthor = selectedAuthor === targetAuthor ? "" : targetAuthor;
+              renderArticles();
+            }
+          });
+        });
+
+        card.querySelectorAll(".translator-pill").forEach(translatorBtn => {
+          translatorBtn.addEventListener("click", () => {
+            const targetTranslator = translatorBtn.getAttribute("data-filter-translator");
+            if (targetTranslator) {
+              selectedTranslator = selectedTranslator === targetTranslator ? "" : targetTranslator;
+              renderArticles();
+            }
+          });
+        });
+
+        articleListContainer.appendChild(card);
+      });
+    }
+
+    /**
+     * 重設所有搜尋與標籤篩選條件
+     */
+    function resetAllFilters() {
+      searchQuery = "";
+      selectedTag = "全部";
+      selectedAuthor = "";
+      selectedTranslator = "";
+      searchInput.value = "";
+      clearSearchBtn.classList.add("hidden");
+      renderTagFilters();
+      renderArticles();
+    }
+
+    searchInput.addEventListener("input", e => {
+      searchQuery = e.target.value;
+      if (searchQuery.trim() !== "") {
+        clearSearchBtn.classList.remove("hidden");
+      } else {
+        clearSearchBtn.classList.add("hidden");
+      }
+      renderArticles();
+    });
+
+    clearSearchBtn.addEventListener("click", () => {
+      searchQuery = "";
+      searchInput.value = "";
+      clearSearchBtn.classList.add("hidden");
+      searchInput.focus();
+      renderArticles();
+    });
+
+    resetAllFiltersBtn.addEventListener("click", resetAllFilters);
+    emptyResetBtn.addEventListener("click", resetAllFilters);
+
+    /**
+     * 嘗試從 Google 試算表即時抓取最新列資料
+     */
+    async function syncFromGoogleSheet() {
+      const gvizUrl = `https://docs.google.com/spreadsheets/d/${GOOGLE_SHEET_ID}/gviz/tq?tqx=out:json&gid=${GOOGLE_SHEET_GID}&range=D1:L`;
+      try {
+        const response = await fetch(gvizUrl);
+        if (!response.ok) return;
+        const text = await response.text();
+        const jsonMatch = text.match(/google\.visualization\.Query\.setResponse\(([\s\S]*)\);?/);
+        if (!jsonMatch || !jsonMatch[1]) return;
+
+        const data = JSON.parse(jsonMatch[1]);
+        const cols = data?.table?.cols || [];
+        const rows = data?.table?.rows;
+        if (!Array.isArray(rows) || rows.length === 0) return;
+
+        // 同時檢查 cols.label 與第一列 cells，精準找出各欄位索引
+        const headerTexts = cols.map((c, idx) => {
+          const fromLabel = c && c.label ? String(c.label).trim() : "";
+          const firstRowCell = rows[0]?.c?.[idx]?.v;
+          const fromFirstRow = firstRowCell != null ? String(firstRowCell).trim() : "";
+          return fromLabel || fromFirstRow;
+        });
+
+        const findColIdx = (keyword, fallbackIdx) => {
+          const found = headerTexts.findIndex(label => label.includes(keyword));
+          return found !== -1 ? found : fallbackIdx;
+        };
+
+        const idxUploader = findColIdx("上架者", 0);
+        const idxTitle = findColIdx("作品名", 1);
+        const idxAuthor = findColIdx("作者", 2);
+        const idxTranslator = findColIdx("譯者", 3);
+        const idxTags = findColIdx("分類", 4);
+        const idxStatus = findColIdx("狀態", 5);
+        const idxIntro = findColIdx("介紹", 6);
+        const idxRating = findColIdx("評級", 7);
+        const idxUrl = findColIdx("連結", 8);
+
+        const parsedArticles = [];
+        rows.forEach(row => {
+          const cells = row.c || [];
+          const getVal = idx => (cells[idx] && cells[idx].v != null ? String(cells[idx].v).trim() : "");
+
+          const uploader = getVal(idxUploader);
+          const title = getVal(idxTitle);
+          const author = getVal(idxAuthor);
+          const translator = getVal(idxTranslator);
+          const rawTags = getVal(idxTags);
+          const status = getVal(idxStatus);
+          const intro = getVal(idxIntro);
+          const rating = getVal(idxRating);
+          const url = getVal(idxUrl);
+
+          // 略過標題列本身
+          if (title === "作品名" || url === "連結") return;
+
+          if (title && url && url.startsWith("http")) {
+            const tags = rawTags
+              ? rawTags.split(/[,，、/]+/).map(t => t.trim()).filter(Boolean)
+              : [];
+            parsedArticles.push({
+              uploader,
+              title,
+              author,
+              translator,
+              tags,
+              status,
+              intro,
+              rating,
+              url
+            });
+          }
+        });
+
+        if (parsedArticles.length > 0) {
+          articlesData = parsedArticles;
+          renderTagFilters();
+          renderArticles();
+        }
+      } catch (err) {
+        // 若試算表未公開或處於離線狀態，靜默沿用內建備援資料
+      }
+    }
+
+    // 頁面初始化渲染（確保所有敘述句位於函式或區塊內，避免頂層出現非法 return）
+    (function initLibraryApp() {
+      renderTagFilters();
+      renderArticles();
+      syncFromGoogleSheet();
+    })();
+  </script>
+</body>
+</html>
